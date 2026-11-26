@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { confirmRecurringPost, confirmRecurringSkip, prepareRecurringPostRow, prepareRecurringSkipRow } from "../src/features/recurring/confirmed-post.js";
+import { autoPostDueOccurrences, buildAutoPostPlan, confirmRecurringPost, confirmRecurringSkip, prepareRecurringPostRow, prepareRecurringSkipRow, recurringOccurrenceKey } from "../src/features/recurring/confirmed-post.js";
 
 const row = () => ({ updated_at: "v1", transactions: [], settings: { accounts: ["Checking"], recurring: [{ id: "rent", name: "Rent", amount: 100, type: "expense", category: "Housing", account: "Checking", cadence: "monthly", nextDate: "2026-10-25", active: true }], subscriptions: [] } });
 const prepareTransaction = (entry, transactions) => [entry, ...transactions];
@@ -72,4 +72,15 @@ test("skip confirmation accepts a committed write after a lost response", async 
   await confirmRecurringSkip({ ...options, readRow: async () => cloud, writeRow: async next => { cloud = { ...cloud, ...next, updated_at: "v2" }; throw new Error("lost"); }, onConfirmed: value => { confirmed = value; } });
   assert.deepEqual(confirmed.settings.recurring[0].skippedOccurrences, ["2026-10-25"]);
   assert.equal(confirmed.transactions.length, 0);
+});
+test("auto-post scan only returns due, active and not-yet-posted occurrences", () => {
+  const due = autoPostDueOccurrences({ recurring: [{ id: "r1", name: "Rent", amount: 10, nextDate: "2026-11-01" }, { id: "r2", nextDate: "2026-12-01" }], subscriptions: [{ id: "s1", name: "Music", amount: 5, nextDate: "2026-11-01", lastPostedDate: "2026-11-01" }] }, "2026-11-26");
+  assert.deepEqual(due.map(item => item.id), ["r1"]);
+});
+
+test("auto-post plan assigns stable idempotency keys across retries", () => {
+  const settings = { recurring: [{ id: "r1", active: true, nextDate: "2026-11-26", amount: 10 }] };
+  const key = recurringOccurrenceKey({ kind: "recurring", scheduleId: "r1", occurrence: "2026-11-26" });
+  assert.equal(buildAutoPostPlan(settings, "2026-11-26").find(item => item.id === "r1").idempotencyKey, key);
+  assert.equal(buildAutoPostPlan(settings, "2026-11-26", [key]).length, 0);
 });

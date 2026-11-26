@@ -40,7 +40,7 @@ function render(transactions) {
 
 test("extracted Transactions page renders filters with no entries", () => {
   const html = render([]);
-  assert.match(html, /Search merchant, category, or tag/);
+  assert.match(html, /Search merchant, category, notes, tags or account/);
   assert.match(html, /All accounts/);
 });
 

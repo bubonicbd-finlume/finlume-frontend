@@ -39,7 +39,7 @@ export async function undoDatePaymentSteps(removeTransaction, confirmStatus) {
   }
 }
 
-export async function confirmDatePaymentOverride(ruleId, origDate, patch, { readSettings, saveSettings, setSettings, patchRules }) {
+export async function confirmDatePaymentOverride(ruleId, origDate, patch, { readSettings, readFreshSettings = readSettings, saveSettings, setSettings, patchRules }) {
   const before = await readSettings();
   if (before.datesToRemember != null && !Array.isArray(before.datesToRemember)) {
     throw new Error("Saved dates have an unsupported format. No changes were made.");
@@ -60,7 +60,7 @@ export async function confirmDatePaymentOverride(ruleId, origDate, patch, { read
   if (same(rule, expected)) { setSettings(before); return; }
   if (await saveSettings(next)) { setSettings(next); return; }
   let after;
-  try { after = await readSettings(); }
+  try { after = await readFreshSettings(); }
   catch { throw new Error("The payment status could not be confirmed. Reconnect and review Dates to Remember before retrying."); }
   setSettings(after);
   const saved = (Array.isArray(after.datesToRemember) ? after.datesToRemember : []).find(item => item && item.id === ruleId);

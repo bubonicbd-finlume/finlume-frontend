@@ -1,4 +1,4 @@
-export async function confirmReminderFlags(keys, { readSettings, saveSettings, setSettings }) {
+export async function confirmReminderFlags(keys, { readSettings, readFreshSettings = readSettings, saveSettings, setSettings }) {
   if (!keys.length) return;
   const before = await readSettings();
   if (before.notifiedDates != null && !Array.isArray(before.notifiedDates)) {
@@ -10,7 +10,7 @@ export async function confirmReminderFlags(keys, { readSettings, saveSettings, s
   const next = { ...before, notifiedDates: nextFlags };
   if (await saveSettings(next)) { setSettings(next); return; }
   let after;
-  try { after = await readSettings(); }
+  try { after = await readFreshSettings(); }
   catch { throw new Error("Reminder tracking could not be confirmed. Reconnect and review notifications before retrying."); }
   setSettings(after);
   if (Array.isArray(after.notifiedDates) && keys.every(key => after.notifiedDates.includes(key))) return;

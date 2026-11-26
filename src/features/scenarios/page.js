@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
-import { compareScenario, safeScenarioSummary } from "./calculations.js";
+import { compareScenario, safeScenarioSummary, SCENARIO_PRESETS, scenarioPreset } from "./calculations.js";
+import { convertTransactionsForReporting } from "../../platform/currency.js";
 
 const EMPTY = { incomePercent: 0, spendingPercent: 0, extraDebt: 0, extraGoal: 0 };
 const draft = name => ({ ...EMPTY, id: globalThis.crypto?.randomUUID?.() || `scenario-${Date.now()}-${Math.random()}`, name });
@@ -15,8 +16,10 @@ export function createScenarioPage({ Card, formatCurrency, frLiquidBalance, hasS
     const [saveBusy, setSaveBusy] = useState(false);
     const [saveMessage, setSaveMessage] = useState("");
     const forecastOptions = { isSelfTransfer, isRefund: item => hasSystemTag(item, "Refund"), monthlyEquivalent, normalizeMerchant };
-    const results = useMemo(() => [EMPTY, ...scenarios].map(assumptions => ({ ...compareScenario({ transactions, settings, today, opening: Number(opening), days: Number(days), assumptions, forecastOptions }), name: assumptions.name || "Current plan" })), [transactions, settings, today, opening, days, scenarios]);
+    const reportingTransactions = useMemo(() => convertTransactionsForReporting(transactions, settings.currency || "INR", settings.fxRates?.INR_NZD, today), [transactions, settings.currency, settings.fxRates, today]);
+    const results = useMemo(() => reportingTransactions.unavailable ? [] : [EMPTY, ...scenarios].map(assumptions => ({ ...compareScenario({ transactions: reportingTransactions.transactions, settings, today, opening: Number(opening), days: Number(days), assumptions, forecastOptions }), name: assumptions.name || "Current plan" })), [reportingTransactions, settings, today, opening, days, scenarios]);
     function update(index, field, value) { setScenarios(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: value } : item)); setExportMessage(""); }
+    function applyPreset(id) { const preset = scenarioPreset(id); if (!preset) return; setScenarios(current => current.length ? current.map((item, index) => index === 0 ? { ...item, name: preset.label, ...preset.assumptions } : item) : [{ ...draft(preset.label), ...preset.assumptions }]); setExportMessage(""); }
     async function saveScenarios() {
       if (!onConfirmScenarioChange || saveBusy) return;
       setSaveBusy(true); setSaveMessage("");
@@ -25,6 +28,7 @@ export function createScenarioPage({ Card, formatCurrency, frLiquidBalance, hasS
       finally { setSaveBusy(false); }
     }
     function exportSummary() {
+      if (reportingTransactions.unavailable) { setExportMessage(`Scenario results need a current manual rate for ${reportingTransactions.missingCurrencies.join(", ")}.`); return; }
       try {
         const content = safeScenarioSummary(results, Number(days));
         const parsed = JSON.parse(content);
@@ -45,11 +49,14 @@ export function createScenarioPage({ Card, formatCurrency, frLiquidBalance, hasS
     ];
     return React.createElement("div", { className: "p-4 md:p-8 pb-28 max-w-6xl mx-auto space-y-4" },
       React.createElement("header", null, React.createElement("h1", { className: "text-2xl font-semibold text-slate-800" }, "Scenario Workspace"), React.createElement("p", { className: "text-[13px] text-slate-500 mt-1" }, "Compare estimates side by side. Assumptions stay on this page and never change saved transactions, balances, or schedules.")),
+      reportingTransactions.unavailable && React.createElement("p", { role: "status", className: "rounded-lg bg-amber-50 p-3 text-xs text-amber-800" }, "Scenario projections unavailable: transactions in ", reportingTransactions.missingCurrencies.join(", "), " cannot be converted to ", settings.currency || "INR", " without a current dated rate."),
       React.createElement(Card, { className: "p-4 flex flex-wrap gap-4" },
         React.createElement("label", { className: "text-[12px] font-medium text-slate-700 flex flex-col gap-1" }, "Opening balance assumption", React.createElement("input", { type: "number", value: opening, onChange: event => setOpening(event.target.value), className: "min-h-11 rounded-xl border border-slate-200 px-3 text-[13px]" })),
         React.createElement("label", { className: "text-[12px] font-medium text-slate-700 flex flex-col gap-1" }, "Forecast period", React.createElement("select", { value: days, onChange: event => setDays(Number(event.target.value)), className: "min-h-11 rounded-xl border border-slate-200 px-3 text-[13px]" }, [30, 90, 180, 365].map(value => React.createElement("option", { key: value, value }, `${value} days`))))
       ),
       React.createElement(Card, { className: "p-4 flex flex-wrap items-center gap-3" },
+        React.createElement("span", { className: "text-[12px] font-medium text-slate-600" }, "Start from a preset:"),
+        SCENARIO_PRESETS.map(preset => React.createElement("button", { key: preset.id, type: "button", onClick: () => applyPreset(preset.id), className: "min-h-10 px-3 rounded-xl border border-slate-200 bg-white text-[12px] text-slate-700 hover:border-indigo-300" }, preset.label)),
         React.createElement("button", { type: "button", onClick: () => setScenarios(current => current.length < 5 ? [...current, draft(`Scenario ${current.length + 1}`)] : current), disabled: scenarios.length >= 5, className: "min-h-11 px-4 rounded-xl border border-indigo-200 bg-white text-indigo-700 text-[13px] font-semibold disabled:opacity-50" }, "Add scenario"),
         React.createElement("button", { type: "button", onClick: saveScenarios, disabled: saveBusy, className: "min-h-11 px-4 rounded-xl bg-indigo-600 text-white text-[13px] font-semibold disabled:opacity-50" }, saveBusy ? "Saving…" : "Save scenarios"),
         saveMessage && React.createElement("p", { role: "status", className: "text-[12px] text-slate-600" }, saveMessage)),
@@ -63,7 +70,7 @@ export function createScenarioPage({ Card, formatCurrency, frLiquidBalance, hasS
         React.createElement("dl", { className: "space-y-2 text-[12px]" },
           [["Projected balance at end", formatCurrency(result.ending)], ["Estimated low balance", formatCurrency(result.minimum)], ["Projected monthly income", formatCurrency(result.incomeMonthly)], ["Projected monthly other spending", formatCurrency(result.otherMonthly)], ["First saved loan payoff", result.payoffMonths == null ? "Unavailable" : `${result.payoffMonths} months`], ["All debt payoff", result.allDebtPayoffMonths == null ? "Unavailable" : `${result.allDebtPayoffMonths} months`], ["Estimated lifetime interest", formatCurrency(result.projectedInterest)], ["Debt paid in period (estimate)", formatCurrency(result.debtPaidEstimate)], ["Projected net worth", formatCurrency(result.projectedNetWorth)], ["Emergency coverage", result.emergencyMonths == null ? "Unavailable" : `${result.emergencyMonths.toFixed(1)} months`], ["First saved goal projection", result.goalProjected == null ? "Unavailable" : formatCurrency(result.goalProjected)], ["First goal funded", result.goalFundingPercent == null ? "Unavailable" : `${result.goalFundingPercent.toFixed(0)}%`]].map(([label, value]) => React.createElement("div", { key: label, className: "flex justify-between gap-2 border-t border-slate-100 pt-2" }, React.createElement("dt", { className: "text-slate-500" }, label), React.createElement("dd", { className: "font-semibold text-slate-800 text-right" }, value))))
       ))),
-      React.createElement(Card, { className: "p-4 flex flex-wrap items-center justify-between gap-3" }, React.createElement("p", { className: "text-[12px] text-slate-500" }, "The summary exports aggregate numbers and assumption values only."), React.createElement("button", { type: "button", onClick: exportSummary, className: "min-h-11 px-4 rounded-xl bg-indigo-600 text-white text-[13px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600" }, "Export safe summary"), exportMessage && React.createElement("p", { role: "status", className: "w-full text-[12px] text-slate-600" }, exportMessage)),
+      React.createElement(Card, { className: "p-4 flex flex-wrap items-center justify-between gap-3" }, React.createElement("p", { className: "text-[12px] text-slate-500" }, `The summary exports aggregate estimates only, in ${settings.currency || "INR"}.`), React.createElement("button", { type: "button", disabled: reportingTransactions.unavailable, onClick: exportSummary, className: "min-h-11 px-4 rounded-xl bg-indigo-600 text-white text-[13px] font-semibold disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600" }, "Export safe summary"), exportMessage && React.createElement("p", { role: "status", className: "w-full text-[12px] text-slate-600" }, exportMessage)),
       React.createElement("div", { className: "flex flex-wrap gap-3 text-[12px]" }, [["Financial Review", "review"], ["Liabilities", "liabilities"], ["Goals", "goals"]].map(([label, tab]) => React.createElement("button", { key: tab, type: "button", onClick: () => onGoTo(tab), className: "min-h-11 px-3 rounded-xl border border-indigo-200 bg-white text-indigo-700 font-semibold" }, `Open ${label}`)))
     );
   };

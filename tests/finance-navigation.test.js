@@ -17,7 +17,7 @@ test("Finance navigation preserves existing query values and supports back state
 });
 
 test("Finance navigation exposes formal groups and breadcrumbs", () => {
-  assert.deepEqual(FINANCE_NAV_GROUPS, ["Dashboard", "Transactions", "Planning", "Liabilities", "Wealth", "Reports", "Settings"]);
-  assert.equal(financeNavGroup("liabilities"), "Liabilities");
-  assert.deepEqual(financeBreadcrumb("reports", [{ id: "reports", label: "Reports" }]), ["Reports", "Reports"]);
+  assert.deepEqual(FINANCE_NAV_GROUPS, ["Overview", "Activity", "Planning", "Settings"]);
+  assert.equal(financeNavGroup("liabilities"), "Activity");
+  assert.deepEqual(financeBreadcrumb("reports", [{ id: "reports", label: "Reports" }]), ["Overview", "Reports"]);
 });

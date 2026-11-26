@@ -1,11 +1,11 @@
 function same(a, b) { return JSON.stringify(a ?? null) === JSON.stringify(b ?? null); }
 
-export function reviewUndoEntries(rows, confirmedIds, kind, value) {
+export function reviewUndoEntries(rows, confirmedIds, kind, value, subcategory) {
   const confirmed = new Set(confirmedIds);
   return rows.filter(row => confirmed.has(row.id)).map(row => ({
     id: row.id,
     before: kind === "category" ? { category: row.category, subcategory: row.subcategory } : kind === "account" ? { account: row.account } : { tags: row.tags || [] },
-    after: kind === "category" ? { category: value, subcategory: undefined } : kind === "account" ? { account: value } : { tags: [...new Set([...(row.tags || []), value])] }
+    after: kind === "category" ? { category: value, subcategory: subcategory || undefined } : kind === "account" ? { account: value } : { tags: [...new Set([...(row.tags || []), value])] }
   }));
 }
 

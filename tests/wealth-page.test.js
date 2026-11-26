@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import React from "react";
 import { renderToString } from "react-dom/server";
 import { createWealthPage } from "../src/features/wealth/page.js";
+import { createNetWorthAttributionPanel } from "../src/features/wealth/attribution-panel.js";
 
 const deps = {
   Card: ({ children }) => React.createElement("div", null, children),
@@ -22,6 +23,11 @@ const deps = {
   parseYMD: value => new Date(`${value}T00:00:00`),
   todayYMD: () => "2026-10-17",
 };
+
+test("net worth attribution panel factory is available for wealth integration", () => {
+  const Panel = createNetWorthAttributionPanel({ Card: ({ children }) => React.createElement("div", null, children), formatCurrency: value => String(value) });
+  assert.equal(typeof Panel, "function");
+});
 
 function render(settings) {
   const Page = createWealthPage(deps);

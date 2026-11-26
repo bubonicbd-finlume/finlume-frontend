@@ -1,3 +1,14 @@
+const searchTextCache = new WeakMap();
+
+function searchableText(row) {
+  const cached = searchTextCache.get(row);
+  if (cached !== undefined) return cached;
+  const value = [row.merchant, row.category, row.subcategory, row.account, row.notes, row.currency || "INR", ...(row.tags || [])]
+    .map(part => String(part || "").toLowerCase()).join(" ");
+  searchTextCache.set(row, value);
+  return value;
+}
+
 export function matchesDiscoveryFilters(transaction, { tag = "all", source = "all", importSession = "all" } = {}) {
   return (tag === "all" || (transaction.tags || []).includes(tag)) &&
     (source === "all" || (transaction.source || "manual") === source) &&
@@ -12,7 +23,7 @@ export function importSessions(transactions) {
   return [...new Set(transactions.map(row => row.importSessionId).filter(Boolean))].sort().reverse();
 }
 
-export function activeDiscoveryFilters({ search, account, category, tag, source, importSession = "all", expenseOnly, reviewOnly, flaggedOnly, dateFrom, dateTo, amountMin, amountMax }) {
+export function activeDiscoveryFilters({ search, account, category, tag, source, importSession = "all", currency = "all", expenseOnly, reviewOnly, flaggedOnly, dateFrom, dateTo, amountMin, amountMax }) {
   return [
     search?.trim() && `Search: ${search.trim()}`,
     account !== "all" && `Account: ${account}`,
@@ -20,6 +31,7 @@ export function activeDiscoveryFilters({ search, account, category, tag, source,
     tag !== "all" && `Tag: ${tag}`,
     source !== "all" && `Source: ${source}`,
     importSession !== "all" && `Import: ${importSession}`,
+    currency !== "all" && `Currency: ${currency}`,
     expenseOnly && "Expenses only",
     reviewOnly && "Needs review",
     flaggedOnly && "Flagged",
@@ -38,6 +50,7 @@ export function filterTransactionRows(transactions, settings, filters, { inPerio
   for (const row of transactions) {
     if (!inPeriod(row, settings.selectedPeriod) ||
       (filters.account !== "all" && row.account !== filters.account) ||
+      (filters.currency && filters.currency !== "all" && (row.currency || "INR") !== filters.currency) ||
       (filters.category !== "all" && row.category !== filters.category) ||
       !matchesDiscoveryFilters(row, filters) ||
       (filters.expenseOnly && row.type !== "expense") ||
@@ -47,9 +60,7 @@ export function filterTransactionRows(transactions, settings, filters, { inPerio
       (filters.dateTo && row.date > filters.dateTo) ||
       (minimum !== null && !(row.amount >= minimum)) ||
       (maximum !== null && !(row.amount <= maximum))) continue;
-    if (query && !String(row.merchant || "").toLowerCase().includes(query) &&
-      !String(row.category || "").toLowerCase().includes(query) &&
-      !(row.tags || []).some(tag => String(tag).toLowerCase().includes(query))) continue;
+    if (query && !searchableText(row).includes(query)) continue;
     result.push(row);
   }
   const sort = filters.sortBy;

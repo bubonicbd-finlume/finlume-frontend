@@ -7,10 +7,12 @@ export const LOCALES = Object.freeze([
 ]);
 
 const allowed = new Set(LOCALES.map(item => item.id));
-const supportedCurrencies = new Set(["INR", "AUD", "AED", "USD"]);
+export const SUPPORTED_CURRENCIES = Object.freeze(["INR", "AUD", "AED", "USD", "NZD"]);
+const supportedCurrencies = new Set(SUPPORTED_CURRENCIES);
 export function safeLocale(value) { return allowed.has(value) ? value : "en-IN"; }
 
 export function localizedMoney(value, currency = "INR", locale = "en-IN") {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
   const amount = Number(value);
   return new Intl.NumberFormat(safeLocale(locale), { style: "currency", currency: supportedCurrencies.has(currency) ? currency : "INR", maximumFractionDigits: 2 }).format(Number.isFinite(amount) ? amount : 0);
 }

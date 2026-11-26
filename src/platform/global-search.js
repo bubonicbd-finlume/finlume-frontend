@@ -26,3 +26,24 @@ export function computeGlobalSearchResults(query, sources = {}) {
       .slice(0, LIMIT),
   };
 }
+
+export const COMMAND_ACTIONS = Object.freeze([
+  { id: "dashboard", label: "Open Dashboard", shortcut: "g d", tab: "dashboard" },
+  { id: "transactions", label: "Open Transactions", shortcut: "g t", tab: "transactions" },
+  { id: "budgets", label: "Open Budgets", shortcut: "g b", tab: "budgets" },
+  { id: "goals", label: "Open Goals", shortcut: "g g", tab: "goals" },
+  { id: "investments", label: "Open Investments", shortcut: "g i", tab: "investments" },
+  { id: "new-transaction", label: "Add transaction", shortcut: "n t", action: "new-transaction" },
+  { id: "new-goal", label: "Create goal", shortcut: "n g", action: "new-goal" },
+  { id: "new-note", label: "Create note", shortcut: "n n", action: "new-note" }
+]);
+
+export function computeCommandActions(query = "") {
+  const q = String(query).trim().toLowerCase();
+  return q ? COMMAND_ACTIONS.filter(command => `${command.label} ${command.shortcut}`.toLowerCase().includes(q)) : [...COMMAND_ACTIONS];
+}
+
+export function commandForShortcut(shortcut) {
+  const value = String(shortcut || "").trim().toLowerCase();
+  return COMMAND_ACTIONS.find(command => command.shortcut === value) || null;
+}

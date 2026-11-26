@@ -65,4 +65,5 @@ test("extracted Dashboard shows the command centre with transactions", () => {
   ]);
   assert.match(html, /₹10000/);
   assert.match(html, /Groceries/);
+  assert.match(html, /Safe to spend/);
 });

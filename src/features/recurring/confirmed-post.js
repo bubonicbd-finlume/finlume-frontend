@@ -90,3 +90,22 @@ export async function confirmRecurringSkip(options) {
   }
   options.onConfirmed({ ...before, ...next });
 }
+
+export function autoPostDueOccurrences(settings = {}, today) {
+  const due = [];
+  for (const kind of ["recurring", "subscription"]) {
+    for (const item of settings[kind === "subscription" ? "subscriptions" : "recurring"] || []) {
+      if (item?.active !== false && item?.nextDate && item.nextDate <= today && item.lastPostedDate !== item.nextDate) due.push({ kind, id: item.id, occurrence: item.nextDate, name: item.name, amount: item.amount });
+    }
+  }
+  return due;
+}
+
+export function recurringOccurrenceKey({ kind, scheduleId, occurrence } = {}) {
+  return `recurring:${String(kind || "")}:${String(scheduleId || "")}:${String(occurrence || "")}`;
+}
+
+export function buildAutoPostPlan(settings = {}, today, alreadyQueued = []) {
+  const queued = new Set((alreadyQueued || []).map(item => typeof item === "string" ? item : recurringOccurrenceKey(item)));
+  return autoPostDueOccurrences(settings, today).map(item => ({ ...item, idempotencyKey: recurringOccurrenceKey({ kind: item.kind, scheduleId: item.id, occurrence: item.occurrence }) })).filter(item => !queued.has(item.idempotencyKey));
+}

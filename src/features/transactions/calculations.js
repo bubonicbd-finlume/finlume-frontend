@@ -1,3 +1,5 @@
+import { convertAmount, fxRateStatus, transactionCurrency } from "../../platform/currency.js";
+
 function number(value) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
@@ -55,6 +57,8 @@ export function financialSummary(transactions, period, today, options = {}) {
   let transfersExcluded = 0;
   let refundsApplied = 0;
   const byCategory = new Map();
+  const currencyTotals = new Map();
+  let currencyUnavailable = 0;
 
   for (const transaction of periodTx) {
     if (isSelfTransfer(transaction)) {
@@ -62,20 +66,31 @@ export function financialSummary(transactions, period, today, options = {}) {
       continue;
     }
     const category = transaction.category || "Needs review";
+    const sourceCurrency = transactionCurrency(transaction, options.accountCurrency || "INR");
+    const rawAmount = number(transaction.amount);
+    const usableRate = options.fxRate && fxRateStatus(options.fxRate, today) === "current" ? options.fxRate : null;
+    const amount = options.reportingCurrency
+      ? convertAmount(rawAmount, sourceCurrency, options.reportingCurrency, usableRate)
+      : rawAmount;
+    const bucket = currencyTotals.get(sourceCurrency) || { income: 0, spending: 0 };
+    if (transaction.type === "income") bucket.income += rawAmount;
+    if (transaction.type === "expense") bucket.spending += rawAmount;
+    currencyTotals.set(sourceCurrency, bucket);
+    if (amount === null) { currencyUnavailable++; continue; }
     if (isRefund(transaction)) {
       refundsApplied++;
-      const value = number(transaction.amount);
+      const value = amount;
       byCategory.set(category, (byCategory.get(category) || 0) - value);
       spending -= value;
     } else if (transaction.type === "income") {
-      income += number(transaction.amount);
+      income += amount;
     } else {
-      const value = number(transaction.amount);
+      const value = amount;
       spending += value;
       byCategory.set(category, (byCategory.get(category) || 0) + value);
     }
   }
-  return { income, spending, byCategory, transfersExcluded, refundsApplied, periodTx };
+  return { income: currencyUnavailable ? null : income, spending: currencyUnavailable ? null : spending, byCategory, transfersExcluded, refundsApplied, periodTx, currencyUnavailable, currencyTotals };
 }
 
 export function monthlyInsight(transactions, today, options = {}) {
@@ -85,6 +100,7 @@ export function monthlyInsight(transactions, today, options = {}) {
   const comparisonKey = monthKeyFromParts(comparisonMonth);
   const cur = financialSummary(transactions, `custom:${previousKey}:${previousKey}`, today, options);
   const prev = financialSummary(transactions, `custom:${comparisonKey}:${comparisonKey}`, today, options);
+  if (cur.currencyUnavailable || prev.currencyUnavailable) return null;
   if (!cur.periodTx.length) return null;
   const categories = new Set([...cur.byCategory.keys(), ...prev.byCategory.keys()]);
   const movers = [...categories].map(category => {

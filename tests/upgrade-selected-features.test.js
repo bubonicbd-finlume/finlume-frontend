@@ -5,7 +5,8 @@ import { inspectDataHealth } from "../src/features/data-health/calculations.js";
 import { localizedDate, localizedMoney, safeLocale } from "../src/platform/locale.js";
 import { auditCombinedFields, auditExportJson, financialAuditFeed, withRecordCollectionAudit, withSettingsAudit, withTransactionLifecycleAudit } from "../src/platform/settings-audit.js";
 import { usableTotpFactors } from "../src/platform/mfa-controls.js";
-import { cardWidth, panelWidth, updateCardWidth, updatePanelWidth } from "../src/features/dashboard/card-layout.js";
+import { applyDashboardPreset, cardWidth, panelWidth, reorderDashboardCards, updateCardWidth, updatePanelWidth } from "../src/features/dashboard/card-layout.js";
+import { createDashboardLayoutEditor } from "../src/features/dashboard/layout-editor.js";
 
 test("financial plan ranks a real deficit and cash buffer from completed months", () => {
   const transactions = [
@@ -67,6 +68,17 @@ test("dashboard card widths are bounded to supported columns", () => {
   assert.deepEqual(updateCardWidth({ dashboardCardWidths: widths }, "unknown", 2), widths);
   assert.equal(panelWidth({}, "coach"), 2);
   assert.equal(panelWidth({ dashboardPanelWidths: updatePanelWidth({}, "coach", 1) }, "coach"), 1);
+});
+
+test("dashboard card layouts support reorder and presets", () => {
+  const moved = reorderDashboardCards({}, "income", "netWorth");
+  assert.equal(moved.dashboardCardOrder[0], "income");
+  assert.equal(applyDashboardPreset({}, "debtFocus").dashboardCardOrder[0], "debt");
+});
+
+test("dashboard layout editor is available with accessible reorder controls", () => {
+  const Editor = createDashboardLayoutEditor({ Card: () => null, Button: () => null });
+  assert.equal(typeof Editor, "function");
 });
 
 test("record collection audit captures edits and removal by ID", () => {

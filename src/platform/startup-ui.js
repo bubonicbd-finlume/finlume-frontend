@@ -1,4 +1,7 @@
+import { finishUiMeasure, startUiMeasure } from "./ui-performance.js";
+
 const root = () => document.getElementById("root");
+let startupMeasurement;
 
 function startupCard(title, message, { retry = false, loading = false } = {}) {
   const shell = document.createElement("main");
@@ -39,6 +42,7 @@ function startupCard(title, message, { retry = false, loading = false } = {}) {
 }
 
 export function beginStartup() {
+  startupMeasurement = startUiMeasure("startup");
   performance.mark?.("finlume-startup-begin");
   const mount = root();
   if (mount && !mount.hasChildNodes()) {
@@ -47,6 +51,8 @@ export function beginStartup() {
 }
 
 export function finishStartup() {
+  finishUiMeasure(startupMeasurement);
+  startupMeasurement = null;
   performance.mark?.("finlume-startup-ready");
   try {
     performance.measure?.("finlume-startup", "finlume-startup-begin", "finlume-startup-ready");

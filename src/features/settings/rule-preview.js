@@ -48,7 +48,7 @@ export function previewCategorizationRule(transactions, settings, draft, source,
       if (source === "advanced" && index < savedIndex) higherPriority = category;
       else overriddenBy = category;
     }
-    results.push({ text: textOf(transaction), currentCategory: transaction.category || "Needs review", proposedCategory: draft.category, higherPriority, overriddenBy });
+    results.push({ text: textOf(transaction), currentCategory: transaction.category || "Needs review", currentSubcategory: transaction.subcategory, proposedCategory: draft.category, proposedSubcategory: draft.subcategory, proposedTags: draft.tags || [], higherPriority, overriddenBy });
     if (results.length >= limit) break;
   }
   return results;

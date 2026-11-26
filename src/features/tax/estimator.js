@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from "react";
 import { safeCsvValue } from "../../platform/csv-export.js";
+import { capitalGainsSummary, taxDocumentChecklist, taxFilingReadiness } from "./calculations.js";
 
 export function createTaxEstimator({ AlertTriangle, Button, Card, Download, Field, FileText, IconButton, Plus, X, computeEstimatedTax, formatCurrency, hasSystemTag, inputCls, isSelfTransfer, parseYMD }) {
-function TaxPreparationSummary({ transactions }) {
+function TaxPreparationSummary({ transactions, investments = [], documents = [] }) {
   const now = new Date();
   const startYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
   const start = new Date(startYear, 3, 1);
@@ -18,6 +19,9 @@ function TaxPreparationSummary({ transactions }) {
     if (tx.type === "expense" && /(tax|insurance|medical|education|donation|professional|business)/.test(taxText)) reviewRows.push(tx);
   }
   const incomeRows = [...incomeByCategory.entries()].sort((a, b) => b[1] - a[1]);
+  const gains = capitalGainsSummary(investments, transactions);
+  const readiness = taxFilingReadiness({ transactions: rows, documents, capitalGains: gains });
+  const checklist = taxDocumentChecklist(documents);
   function exportCsv() {
     const escape = value => `"${String(safeCsvValue(value) ?? "").replace(/"/g, '""')}"`;
     const lines = [["Date", "Type", "Merchant", "Category", "Amount", "Account", "Tags"], ...rows.map(tx => [tx.date, tx.type, tx.merchant, tx.category, tx.amount, tx.account, (tx.tags || []).join(" | ")])].map(row => row.map(escape).join(","));
@@ -34,9 +38,14 @@ function TaxPreparationSummary({ transactions }) {
       React.createElement("div", null, React.createElement("h3", { className: "text-[14px] font-semibold text-slate-700 flex items-center gap-1.5" }, React.createElement(FileText, { size: 14, className: "text-indigo-500" }), "Tax filing preparation"), React.createElement("p", { className: "text-[12px] text-slate-500 mt-1" }, "A review list from your FinLume categories—not a claim that an item is deductible.")),
       React.createElement(Button, { variant: "outline", className: "!h-8 !text-[12px]", onClick: exportCsv }, React.createElement(Download, { size: 13 }), "Export FY CSV")
     ),
-    React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4" },
+    React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4" },
       React.createElement("div", { className: "rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-3" }, React.createElement("p", { className: "text-[11.5px] font-medium text-slate-500 mb-2" }, "Income by category"), incomeRows.length ? React.createElement("ul", { className: "space-y-1.5" }, incomeRows.slice(0, 5).map(([category, amount]) => React.createElement("li", { key: category, className: "flex items-center justify-between text-[12px]" }, React.createElement("span", { className: "text-slate-600" }, category), React.createElement("span", { className: "font-medium text-slate-700" }, formatCurrency(amount))))) : React.createElement("p", { className: "text-[12px] text-slate-400" }, "No income recorded for this financial year.")),
-      React.createElement("div", { className: "rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-3" }, React.createElement("p", { className: "text-[11.5px] font-medium text-slate-500" }, "Expenses to review"), React.createElement("p", { className: "text-[20px] font-semibold text-slate-700 mt-1" }, reviewRows.length), React.createElement("p", { className: "text-[11.5px] text-slate-400 mt-0.5" }, "Matched tax, insurance, medical, education, donation, professional or business labels. Verify every item before filing."))
+      React.createElement("div", { className: "rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-3" }, React.createElement("p", { className: "text-[11.5px] font-medium text-slate-500" }, "Expenses to review"), React.createElement("p", { className: "text-[20px] font-semibold text-slate-700 mt-1" }, reviewRows.length), React.createElement("p", { className: "text-[11.5px] text-slate-400 mt-0.5" }, "Matched tax, insurance, medical, education, donation, professional or business labels. Verify every item before filing.")),
+      React.createElement("div", { className: `rounded-xl border px-3 py-3 ${readiness.ready ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}` }, React.createElement("p", { className: "text-[11.5px] font-medium text-slate-500" }, "Filing readiness"), React.createElement("p", { className: "text-[20px] font-semibold text-slate-700 mt-1" }, readiness.score, "%"), React.createElement("p", { className: "text-[11.5px] text-slate-500 mt-0.5" }, readiness.ready ? "Ready for a final review." : `Still need: ${readiness.missing.join(", ")}.`))
+    ),
+    React.createElement("div", { className: "mt-4 rounded-xl border border-slate-200 bg-white px-3 py-3" },
+      React.createElement("div", { className: "flex items-center justify-between gap-2" }, React.createElement("p", { className: "text-[11.5px] font-medium text-slate-500" }, "Document checklist"), React.createElement("span", { className: "text-[11px] text-slate-400" }, checklist.filter(item => item.complete).length, "/", checklist.length, " ready")),
+      React.createElement("ul", { className: "mt-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5" }, checklist.map(item => React.createElement("li", { key: item.id, className: `text-[12px] ${item.complete ? "text-emerald-700" : "text-slate-500"}` }, item.complete ? "✓ " : "○ ", item.label)))
     )
   );
 }

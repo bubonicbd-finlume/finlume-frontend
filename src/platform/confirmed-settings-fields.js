@@ -9,7 +9,7 @@ function canonical(value) {
 const same = (left, right) => JSON.stringify(canonical(left)) === JSON.stringify(canonical(right));
 
 export async function confirmSettingsFieldsChange(beforeFields, nextFields, {
-  readSettings, saveSettings, setSettings, allowedKeys, messages,
+  readSettings, readFreshSettings = readSettings, saveSettings, setSettings, allowedKeys, messages,
 }) {
   const keys = Object.keys(nextFields);
   if (!keys.length || keys.some(key => !allowedKeys.includes(key)) || !same(keys.sort(), Object.keys(beforeFields).sort())) {
@@ -25,7 +25,7 @@ export async function confirmSettingsFieldsChange(beforeFields, nextFields, {
   const next = { ...before, ...nextFields };
   if (await saveSettings(next)) { setSettings(next); return; }
   let after;
-  try { after = await readSettings(); }
+  try { after = await readFreshSettings(); }
   catch { throw new Error(messages.uncertain); }
   setSettings(after);
   if (same(pick(after), nextFields)) return;

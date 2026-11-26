@@ -21,3 +21,28 @@ test("report filters combine date, account and category and export budget actual
   assert.equal(summary.expenses, 30);
   assert.match(intelligenceReportCsv(financialIntelligenceReport(rows, {}), summary), /Budget versus actual/);
 });
+
+test("reporting totals refuse to combine INR and NZD without a current rate", () => {
+  const rows = [
+    { date: "2026-01-01", type: "expense", amount: 100, currency: "INR", category: "Food" },
+    { date: "2026-01-02", type: "expense", amount: 2, currency: "NZD", category: "Food" },
+  ];
+  const summary = transactionReportSummary(rows, { currency: "NZD" });
+  assert.equal(summary.expenses, null);
+  assert.equal(summary.cashFlow, null);
+  assert.deepEqual(Object.keys(summary.totalsByCurrency).sort(), ["INR", "NZD"]);
+  const csv = intelligenceReportCsv(financialIntelligenceReport(rows, {}), summary);
+  assert.match(csv, /Original currency totals/);
+  assert.match(csv, /Income \(NZD\)/);
+});
+
+test("reporting totals convert mixed currencies using the dated manual rate", () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const rows = [
+    { date: today, type: "expense", amount: 100, currency: "INR", category: "Food" },
+    { date: today, type: "expense", amount: 2, currency: "NZD", category: "Food" },
+  ];
+  const summary = transactionReportSummary(rows, { currency: "NZD", fxRates: { INR_NZD: { nzdPerInr: 0.02, effectiveDate: today, source: "User input" } } });
+  assert.equal(summary.expenses, 4);
+  assert.equal(summary.byCategory[0][1], 4);
+});

@@ -5,6 +5,7 @@ import { readSplitInbox } from "./split-inbox.js";
 import { groupInboxItems } from "./inbox-groups.js";
 import { buildSetupSteps, setupGuideStorageKey } from "./setup-guide.js";
 import { uniqueSchedules } from "../recurring/calculations.js";
+import { safeToSpend } from "../planning/automation.js";
 
 function snoozeStorage() { try { return typeof window === "undefined" ? null : window.localStorage; } catch { return null; } }
 
@@ -13,7 +14,7 @@ const { ArrowDownRight, ArrowUpRight, Button, CalendarClock, Card, ChevronDown, 
 function DashboardCommandCentre({ userId, transactions, settings, onGoTo, onSaveSettings, onOpenSplit, onOpenImport, importIssue, fin, nw, savingsRate, periodTx }) {
   const [customiseOpen, setCustomiseOpen] = useState(false);
   const [editingLayout, setEditingLayout] = useState("desktop");
-  const [mobileViewport, setMobileViewport] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches);
+  const [mobileViewport, setMobileViewport] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(max-width: 639px)")?.matches === true);
   const [hiddenInboxKeys, setHiddenInboxKeys] = useState([]);
   const [expandedInboxGroups, setExpandedInboxGroups] = useState([]);
   const [setupHidden, setSetupHidden] = useState(() => { try { return window.localStorage.getItem(setupGuideStorageKey(userId)) === "1"; } catch { return false; } });
@@ -22,7 +23,8 @@ function DashboardCommandCentre({ userId, transactions, settings, onGoTo, onSave
   const [snoozeError, setSnoozeError] = useState("");
   useEffect(() => { const timer = setInterval(() => setSnoozeNow(Date.now()), 60000); return () => clearInterval(timer); }, []);
   useEffect(() => {
-    const query = window.matchMedia("(max-width: 639px)");
+    const query = window.matchMedia?.("(max-width: 639px)");
+    if (!query) return;
     const update = event => setMobileViewport(event.matches);
     setMobileViewport(query.matches);
     query.addEventListener("change", update);
@@ -112,6 +114,8 @@ function DashboardCommandCentre({ userId, transactions, settings, onGoTo, onSave
   if (budgetWarnings.length) attention.push({ id: "budget", tone: budgetWarnings.some(b => (budgetSpent.get(b.category) || 0) >= Number(b.limit)) ? "rose" : "amber", title: `${budgetWarnings.length} budget${budgetWarnings.length === 1 ? "" : "s"} need attention`, detail: `${budgetWarnings[0].category} is at ${Math.round((budgetSpent.get(budgetWarnings[0].category) || 0) / (Number(budgetWarnings[0].limit) || 1) * 100)}% of its monthly limit.`, action: "Open budgets", tab: "budgets" });
   if (needsReview) attention.push({ id: "review", tone: "indigo", title: `${needsReview} transaction${needsReview === 1 ? " needs" : "s need"} categorising`, detail: "Reviewing these improves every dashboard calculation.", action: "Review transactions", tab: "transactions" });
   if (upcomingTotal > 0 && recordedMargin < upcomingTotal) attention.push({ id: "cash", tone: "amber", title: "Upcoming payments are higher than this month's recorded margin", detail: `${formatCurrency(upcomingTotal)} is scheduled in the next 30 days; your recorded income minus spending is ${formatCurrency(recordedMargin)}.`, action: "See recurring payments", tab: "recurring" });
+  const budgetRemaining = (settings.budgets || []).reduce((sum, budget) => sum + Math.max(0, (Number(budget.limit) || 0) - (budgetSpent.get(budget.category) || 0)), 0);
+  const safeSpend = safeToSpend({ income: fin.income, spent: fin.spending, committed: upcomingTotal, budgetRemaining, buffer: Math.max(0, debtMonthly), daysRemaining: Math.max(1, 30 - Number(today.slice(8, 10)) + 1) });
   const cards = {
     netWorth: { id: "netWorth", label: "Current saved net worth", rawValue: nw.net, formatter: formatCurrency, sub: React.createElement("span", { className: "krn-amount", tabIndex: 0 }, `${formatCurrency(nw.assets)} assets − ${formatCurrency(nw.liabilities)} liabilities`), icon: Wallet, tone: "indigo" },
     income: { id: "income", label: `Recorded income · ${periodLabel}`, rawValue: fin.income, formatter: formatCurrency, sub: `${periodTx.filter(t => t.type === "income" && !isSelfTransfer(t) && !hasSystemTag(t, "Refund")).length} income transactions`, icon: ArrowUpRight, tone: "emerald" },
@@ -144,6 +148,13 @@ function DashboardCommandCentre({ userId, transactions, settings, onGoTo, onSave
         React.createElement("button", { onClick: () => setCustomiseOpen(true), className: "min-h-11 px-3 rounded-xl border border-slate-200 bg-white text-[12.5px] font-medium text-slate-600 hover:border-indigo-300 hover:text-indigo-700 flex items-center gap-1.5" }, React.createElement(SlidersHorizontal, { size: 14 }), "Customise")
       ),
       React.createElement("div", { className: "fin-current-position-grid" }, visibleCards.map(id => React.createElement("div", { key: id }, React.createElement(SummaryCard, { ...cards[id] }))))
+    ),
+    React.createElement(Card, { className: "p-5 border-indigo-100 bg-indigo-50/40" },
+      React.createElement("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-3" },
+        React.createElement("div", null, React.createElement("h2", { className: "text-[15px] font-semibold text-slate-800" }, "Safe to spend"), React.createElement("p", { className: "text-[12px] text-slate-600 mt-1" }, "A conservative estimate after recorded spending, upcoming commitments, budgets and debt payments.")),
+        React.createElement("div", { className: "text-left sm:text-right" }, React.createElement("p", { className: "text-[22px] font-semibold text-indigo-700 krn-amount", tabIndex: 0 }, formatCurrency(safeSpend.safe)), React.createElement("p", { className: "text-[11.5px] text-slate-500" }, formatCurrency(safeSpend.daily), " per day for the remaining period"))
+      ),
+      React.createElement("p", { className: "text-[11px] text-slate-500 mt-3" }, "This is a planning estimate, not financial advice. Review the underlying budgets and commitments before making a large purchase.")
     ),
     transactions.length < 5 && setupDone < setupSteps.length && React.createElement(Card, { className: "p-5" },
       React.createElement("div", { className: "flex items-start justify-between gap-3" },

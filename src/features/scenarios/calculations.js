@@ -52,3 +52,45 @@ export function safeScenarioSummary(results, days) {
   const summary = { title: "FinLume scenario comparison", note: "Estimates only. No transactions, balances or schedules were changed.", scenarios: entries };
   return JSON.stringify(summary, null, 2);
 }
+
+export const SCENARIO_PRESETS = Object.freeze([
+  { id: "job-loss", label: "Temporary income loss", assumptions: { incomePercent: -50, spendingPercent: 0, extraDebt: 0, extraGoal: 0 } },
+  { id: "raise", label: "Salary increase", assumptions: { incomePercent: 10, spendingPercent: 0, extraDebt: 0, extraGoal: 0 } },
+  { id: "move", label: "Relocation costs", assumptions: { incomePercent: 0, spendingPercent: 15, extraDebt: 0, extraGoal: 0 } },
+  { id: "debt-push", label: "Extra debt repayment", assumptions: { incomePercent: 0, spendingPercent: 0, extraDebt: 10000, extraGoal: 0 } },
+  { id: "goal-push", label: "Accelerate a goal", assumptions: { incomePercent: 0, spendingPercent: 0, extraDebt: 0, extraGoal: 10000 } }
+]);
+
+export function scenarioPreset(id) {
+  const preset = SCENARIO_PRESETS.find(item => item.id === id);
+  return preset ? { ...preset, assumptions: { ...preset.assumptions } } : null;
+}
+
+export const SCENARIO_EVENT_TYPES = Object.freeze(["income-change", "expense-change", "one-time-expense", "relocation", "job-loss", "currency-shock"]);
+
+export function normalizeScenarioEvents(events = []) {
+  return (Array.isArray(events) ? events : []).filter(event => event && SCENARIO_EVENT_TYPES.includes(event.type)).map(event => ({
+    id: String(event.id || `${event.type}-${event.date || "event"}`),
+    type: event.type,
+    date: typeof event.date === "string" ? event.date : null,
+    amount: Math.max(0, Number(event.amount) || 0),
+    percent: Math.max(-100, Math.min(300, Number(event.percent) || 0)),
+    currency: typeof event.currency === "string" ? event.currency : null,
+    label: String(event.label || event.type)
+  }));
+}
+
+export function scenarioEventImpact(events = [], { incomeMonthly = 0, spendingMonthly = 0, currencyRate = 1 } = {}) {
+  const normalized = normalizeScenarioEvents(events);
+  let income = Number(incomeMonthly) || 0;
+  let spending = Number(spendingMonthly) || 0;
+  let oneTime = 0;
+  let rate = Number(currencyRate) || 1;
+  for (const event of normalized) {
+    if (event.type === "income-change" || event.type === "job-loss") income *= 1 + event.percent / 100;
+    if (event.type === "expense-change" || event.type === "relocation") spending *= 1 + event.percent / 100;
+    if (event.type === "one-time-expense") oneTime += event.amount;
+    if (event.type === "currency-shock") rate *= 1 + event.percent / 100;
+  }
+  return { events: normalized, incomeMonthly: Math.max(0, income), spendingMonthly: Math.max(0, spending), oneTimeExpense: oneTime, currencyRate: Math.max(0.01, rate), monthlyNet: Math.max(0, income) - Math.max(0, spending) };
+}

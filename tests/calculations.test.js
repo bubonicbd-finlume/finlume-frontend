@@ -2,12 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { requiredPayment, effectivePayment, payoffProjection, amortizationSchedule, monthsRemaining } from "../src/features/liabilities/calculations.js";
 import { contributionPlan } from "../src/features/goals/calculations.js";
-import { estimatedTax } from "../src/features/tax/calculations.js";
+import { capitalGainsSummary, estimatedTax, taxFilingReadiness, taxDocumentChecklist, buildFilingPack } from "../src/features/tax/calculations.js";
 import { addDays, nextMonthlyDueDate, currentMonthSummary, findBudgetWarnings } from "../src/features/dashboard/calculations.js";
 import { averageCompletedMonthIncome, buildBudgetRows, categorySpendForMonth, envelopeSummary } from "../src/features/budgets/calculations.js";
 import { detectAmountAnomalies, detectCandidates, monthlyEquivalent, nextOccurrence, uniqueSchedules } from "../src/features/recurring/calculations.js";
 import { averageMonthlyIncome, cashFlowForecast, expenseForecast, nextScheduledDate } from "../src/features/financial-review/calculations.js";
-import { allocationDrift, combinedNetWorth, concentrationChecks, investmentSummary, maturityInfo } from "../src/features/wealth/calculations.js";
+import { allocationDrift, combinedNetWorth, concentrationChecks, investmentSummary, maturityInfo, netWorthAttribution, netWorthAttributionSeries } from "../src/features/wealth/calculations.js";
 import { financialSummary, monthlyInsight, periodBounds } from "../src/features/transactions/calculations.js";
 
 test("liability payment clears a zero-interest balance by its end date", () => {
@@ -81,6 +81,17 @@ test("tax calculation applies rebate and cess in the correct order", () => {
   assert.equal(rebated.tax, 0);
   const taxed = estimatedTax(1300000, slabs, { rebateLimit: 1200000, rebateMax: 60000, cessPct: 4 });
   assert.equal(taxed.tax, 93600);
+});
+
+test("tax workspace summarizes gains and identifies filing gaps", () => {
+  const gains = capitalGainsSummary([{ costBasis: 100, currentValue: 140, realizedGain: 20, dividends: 5 }], [{ type: "income", category: "Dividends", amount: 10 }]);
+  assert.equal(gains.realizedGains, 20);
+  assert.equal(gains.dividends, 15);
+  const readiness = taxFilingReadiness({ transactions: [{}], documents: [], capitalGains: gains });
+  assert.equal(readiness.ready, false);
+  assert.ok(readiness.missing.includes("supporting documents"));
+  assert.equal(taxDocumentChecklist([{ filename: "broker-capital.pdf" }]).find(item => item.id === "investments").complete, true);
+  assert.equal(buildFilingPack({ transactions: [{ id: 1 }], documents: [{ filename: "income.pdf" }] }).version, 1);
 });
 
 test("dashboard date calculations preserve calendar dates", () => {
@@ -269,6 +280,26 @@ test("wealth summary combines accounts, holdings and savings without double coun
   assert.equal(investmentSummary(settings.investments).totalReturn, 6000);
 });
 
+test("wealth summary refuses incompatible saved-record currencies without a current rate", () => {
+  const result = combinedNetWorth({
+    currency: "INR",
+    netWorthAccounts: [{ type: "asset", balance: 100, currency: "INR" }, { type: "asset", balance: 50, currency: "NZD" }],
+    investments: [], savingsInstruments: [], fxRates: {}
+  }, "2026-10-17");
+  assert.equal(result.currencyUnavailable, true);
+  assert.equal(result.assets, null);
+});
+
+test("wealth summary converts saved record currencies with the dated rate", () => {
+  const result = combinedNetWorth({
+    currency: "INR",
+    netWorthAccounts: [{ type: "asset", balance: 100, currency: "INR" }, { type: "asset", balance: 50, currency: "NZD" }],
+    investments: [], savingsInstruments: [], fxRates: { INR_NZD: { nzdPerInr: 0.5, effectiveDate: "2026-10-17" } }
+  }, "2026-10-17");
+  assert.equal(result.currencyUnavailable, false);
+  assert.equal(result.assets, 200);
+});
+
 test("net worth counts a holding linked to a saved asset account once", () => {
   const settings = {
     netWorthAccounts: [{ id: "property", type: "asset", balance: 5000000 }],
@@ -299,6 +330,14 @@ test("wealth allocation drift compares current values with saved targets", () =>
   assert.equal(rows[0].actual, 75);
   assert.equal(rows[0].drift, 15);
   assert.equal(rows[1].drift, -15);
+});
+
+test("net worth attribution separates flows, debt reduction and estimated returns", () => {
+  const result = netWorthAttribution({ netWorth: 1000, liabilities: 500 }, { netWorth: 1400, liabilities: 300 }, { contributions: 200, withdrawals: 50 });
+  assert.equal(result.netChange, 400);
+  assert.equal(result.debtReduction, 200);
+  assert.equal(result.estimatedReturns, 50);
+  assert.equal(netWorthAttributionSeries([{ date: "2026-01-01", netWorth: 100, liabilities: 50 }, { date: "2026-02-01", netWorth: 140, liabilities: 30, flows: { contributions: 20 } }])[0].netChange, 40);
 });
 
 test("transaction periods use complete calendar-month boundaries", () => {

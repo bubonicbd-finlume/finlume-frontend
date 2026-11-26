@@ -1,4 +1,4 @@
-export async function confirmMonthlyPlanIncome(beforeIncome, nextIncome, { readSettings, saveSettings, setSettings }) {
+export async function confirmMonthlyPlanIncome(beforeIncome, nextIncome, { readSettings, readFreshSettings = readSettings, saveSettings, setSettings }) {
   const before = await readSettings();
   const stored = Number(before.monthlyPlanIncome || 0);
   if (stored === nextIncome) { setSettings(before); return; }
@@ -9,7 +9,7 @@ export async function confirmMonthlyPlanIncome(beforeIncome, nextIncome, { readS
   const next = { ...before, monthlyPlanIncome: nextIncome };
   if (await saveSettings(next)) { setSettings(next); return; }
   let after;
-  try { after = await readSettings(); }
+  try { after = await readFreshSettings(); }
   catch { throw new Error("The income plan could not be confirmed. Reconnect and review Budgets before retrying."); }
   setSettings(after);
   if (Number(after.monthlyPlanIncome || 0) === nextIncome) return;

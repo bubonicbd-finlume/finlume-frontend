@@ -1,0 +1,10 @@
+import React, { useMemo } from "react";
+import { netWorthAttributionSeries } from "./calculations.js";
+
+export function createNetWorthAttributionPanel({ Card, formatCurrency }) {
+  return function NetWorthAttributionPanel({ snapshots = [] }) {
+    const rows = useMemo(() => netWorthAttributionSeries(snapshots).slice(-12).reverse(), [snapshots]);
+    const body = rows.length ? React.createElement("div", { className: "mt-3 overflow-x-auto" }, React.createElement("table", { className: "w-full text-[11.5px]" }, React.createElement("thead", null, React.createElement("tr", { className: "text-left text-slate-400" }, ["Period", "Change", "Contributions", "Debt reduced", "Estimated returns"].map((label, index) => React.createElement("th", { key: label, className: `pb-2 ${index ? "text-right" : ""}` }, label)))), React.createElement("tbody", null, rows.map(row => React.createElement("tr", { key: row.date, className: "border-t border-slate-100 text-slate-600" }, React.createElement("td", { className: "py-2" }, row.date), React.createElement("td", { className: "py-2 text-right font-medium" }, formatCurrency(row.netChange)), React.createElement("td", { className: "py-2 text-right" }, formatCurrency(row.contributions)), React.createElement("td", { className: "py-2 text-right" }, formatCurrency(row.debtReduction)), React.createElement("td", { className: "py-2 text-right" }, formatCurrency(row.estimatedReturns))))))) : React.createElement("p", { className: "mt-3 text-[12px] text-slate-400" }, "Add two dated net-worth snapshots to see attribution.");
+    return React.createElement(Card, { className: "p-4" }, React.createElement("div", { className: "flex items-start justify-between gap-3" }, React.createElement("div", null, React.createElement("h3", { className: "text-[14px] font-semibold text-slate-700" }, "Net-worth change attribution"), React.createElement("p", { className: "text-[12px] text-slate-500 mt-1" }, "Separate saving, withdrawals, debt reduction, and estimated market returns.")), React.createElement("span", { className: "text-[11px] text-slate-400" }, rows.length, " periods")), body);
+  };
+}

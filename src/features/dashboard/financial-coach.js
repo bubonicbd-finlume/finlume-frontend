@@ -1,4 +1,5 @@
 import React from "react";
+import { answerAssistantQuestion, goalFundingRecommendations } from "../planning/automation.js";
 
 const CASH_CATEGORIES = new Set(["Cash", "Cash & Bank", "Bank Account", "Savings Account"]);
 const ESSENTIAL_CATEGORIES = new Set(["Housing", "Groceries", "Utilities", "Insurance", "Health", "Transportation"]);
@@ -55,7 +56,9 @@ export function buildFinancialPlan(transactions = [], settings = {}, today = new
   const unfunded = goals.filter(goal => goal.status !== "Completed" && positive(goal.target) > positive(goal.current));
   if (unfunded.length) {
     const next = [...unfunded].sort((a, b) => String(a.targetDate || a.dueDate || "9999").localeCompare(String(b.targetDate || b.dueDate || "9999")))[0];
-    actions.push({ id: "goal", priority: 4, title: "Check goal funding", detail: `${next.name || "A goal"} needs ${formatAmount(positive(next.target) - positive(next.current))} more against its saved target.`, tab: "wealth" });
+    const surplus = Math.max(0, recent.income - recent.spending);
+    const recommendation = goalFundingRecommendations(unfunded, surplus, today).find(row => row.id === next.id);
+    actions.push({ id: "goal", priority: 4, title: "Check goal funding", detail: `${next.name || "A goal"} needs ${formatAmount(positive(next.target) - positive(next.current))} more against its saved target${recommendation ? `; a starting contribution of ${formatAmount(recommendation.recommendedMonthly)}/mo fits the recent surplus` : ""}.`, tab: "wealth" });
   }
   if (recent.income > 0 && recent.spending <= recent.income && !actions.length) actions.push({ id: "maintain", priority: 6, title: "Maintain your current plan", detail: `${lastMonth} had ${formatAmount(recent.income - recent.spending)} of recorded surplus. Review categories and upcoming commitments before assigning it.`, tab: "review" });
   const hasInsuranceRecord = (transactions || []).some(item => item?.category === "Insurance" && item.type === "expense") || [...(settings.recurring || []), ...(settings.subscriptions || [])].some(item => item?.category === "Insurance");
@@ -69,8 +72,11 @@ export function buildFinancialPlan(transactions = [], settings = {}, today = new
 
 export function FinancialCoachPanel({ transactions, settings, onGoTo, onSaveSettings, Card, formatCurrency, today }) {
   const [expanded, setExpanded] = React.useState(false);
+  const [question, setQuestion] = React.useState("");
+  const [answer, setAnswer] = React.useState(null);
   const plan = React.useMemo(() => buildFinancialPlan(transactions, settings, today, formatCurrency), [transactions, settings, today, formatCurrency]);
   const format = amount => formatCurrency(amount);
+  const ask = event => { event.preventDefault(); if (!question.trim()) return; setAnswer(answerAssistantQuestion(question, { income: plan.recent.income, spending: plan.recent.spending, debt: plan.cash, goals: settings.goals || [] })); };
   return React.createElement(Card, { className: "p-5" },
     React.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3" }, React.createElement("div", null,
       React.createElement("h2", { className: "text-[15px] font-semibold text-slate-800" }, "Financial plan & weekly coach"),
@@ -78,6 +84,8 @@ export function FinancialCoachPanel({ transactions, settings, onGoTo, onSaveSett
       React.createElement("label", { className: "text-[12px] text-slate-600" }, "Cash buffer target ", React.createElement("select", { className: "ml-1 h-10 rounded-lg border border-slate-300 px-2", value: plan.targetMonths, onChange: event => onSaveSettings({ emergencyTargetMonths: Number(event.target.value) }) }, [3, 6, 9, 12].map(months => React.createElement("option", { key: months, value: months }, `${months} months`))))),
     plan.hasHistory ? React.createElement("p", { className: "text-[12.5px] text-slate-600 mt-3" }, `${plan.period}: ${format(plan.recent.income)} income, ${format(plan.recent.spending)} spending${plan.change == null ? "" : `; spending ${Math.abs(plan.change).toFixed(0)}% ${plan.change >= 0 ? "higher" : "lower"} than ${plan.previousPeriod}`}.`) : React.createElement("p", { className: "text-[12.5px] text-slate-500 mt-3" }, "Add a completed month of transactions to receive a spending summary."),
     React.createElement("p", { className: "text-[12px] text-slate-500 mt-1" }, `Last 7 days: ${format(plan.weekly.recent)} recorded spending; preceding 7 days: ${format(plan.weekly.previous)}.`),
+    React.createElement("form", { onSubmit: ask, className: "mt-3 flex flex-col sm:flex-row gap-2" }, React.createElement("input", { value: question, onChange: event => setQuestion(event.target.value), placeholder: "Ask: what can I safely spend?", className: "min-h-10 flex-1 rounded-lg border border-slate-300 px-3 text-[12.5px]" }), React.createElement("button", { type: "submit", className: "min-h-10 rounded-lg bg-indigo-600 px-3 text-[12px] font-semibold text-white" }, "Ask FinLume")),
+    answer && React.createElement("p", { role: "status", className: "mt-2 rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-[12px] text-indigo-800" }, typeof answer.answer === "string" ? answer.answer : `Estimated safe amount: ${format(answer.answer.safe)}`),
     plan.actions.length ? React.createElement("ol", { className: "grid grid-cols-1 md:grid-cols-2 gap-2 mt-3" }, (expanded ? plan.actions : plan.actions.slice(0, 4)).map((action, index) => React.createElement("li", { key: action.id, className: "rounded-xl border border-slate-200 bg-slate-50 p-3" }, React.createElement("p", { className: "text-[13px] font-semibold text-slate-800" }, `${index + 1}. ${action.title}`), React.createElement("p", { className: "text-[12px] text-slate-600 mt-1" }, action.detail), React.createElement("button", { type: "button", onClick: () => onGoTo(action.tab), className: "min-h-10 text-[12px] font-semibold text-indigo-700 underline" }, "Review details")))) : React.createElement("p", { className: "text-[12px] text-slate-500 mt-3" }, "Add cash balances, goals, liabilities, or transactions to generate a plan."),
     plan.actions.length > 4 && React.createElement("button", { type: "button", onClick: () => setExpanded(value => !value), className: "min-h-10 text-[12px] font-semibold text-indigo-700 underline" }, expanded ? "Show fewer actions" : `Show all ${plan.actions.length} actions`),
     React.createElement("p", { className: "text-[11px] text-slate-400 mt-3" }, "Amounts are in your selected display currency. This is a planning summary, not a prediction or investment recommendation."));

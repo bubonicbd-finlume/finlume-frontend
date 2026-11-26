@@ -1,4 +1,5 @@
 import { uniqueSchedules } from "../recurring/calculations.js";
+import { convertAmount, fxRateStatus, transactionCurrency } from "../../platform/currency.js";
 
 function amount(value) {
   const parsed = Number(value);
@@ -15,14 +16,19 @@ export function categorySpendForMonth(transactions, month, options = {}) {
   const isSelfTransfer = options.isSelfTransfer || (() => false);
   const isRefund = options.isRefund || (() => false);
   const byCategory = new Map();
+  const rate = fxRateStatus(options.fxRate, options.today) === "current" ? options.fxRate : null;
 
   for (const transaction of transactions || []) {
     if (!transaction?.date?.startsWith(month) || isSelfTransfer(transaction)) continue;
     const category = transaction.category || "Needs review";
+    const value = options.reportingCurrency
+      ? convertAmount(amount(transaction.amount), transactionCurrency(transaction, options.accountCurrency || "INR"), options.reportingCurrency, rate)
+      : amount(transaction.amount);
+    if (value === null) { byCategory.currencyUnavailable = true; continue; }
     if (isRefund(transaction)) {
-      byCategory.set(category, (byCategory.get(category) || 0) - amount(transaction.amount));
+      byCategory.set(category, (byCategory.get(category) || 0) - value);
     } else if (transaction.type === "expense") {
-      byCategory.set(category, (byCategory.get(category) || 0) + amount(transaction.amount));
+      byCategory.set(category, (byCategory.get(category) || 0) + value);
     }
   }
 

@@ -10,7 +10,7 @@ function sameRecord(left, right) {
   return JSON.stringify(canonical(left)) === JSON.stringify(canonical(right));
 }
 
-export async function confirmTransactionEdit(id, patch, { expectedOriginal, readTransactions, saveTransactions, setTransactions }) {
+export async function confirmTransactionEdit(id, patch, { expectedOriginal, readTransactions, readFreshTransactions = readTransactions, saveTransactions, setTransactions }) {
   const before = await readTransactions();
   const original = before.find(row => row.id === id);
   if (!original) {
@@ -26,7 +26,7 @@ export async function confirmTransactionEdit(id, patch, { expectedOriginal, read
   const next = before.map(row => row.id === id ? expected : row);
   if (await saveTransactions(next)) { setTransactions(next); return; }
   let after;
-  try { after = await readTransactions(); }
+  try { after = await readFreshTransactions(); }
   catch { throw new Error("The edit result could not be confirmed. Reconnect and review Transactions before retrying."); }
   setTransactions(after);
   if (sameRecord(after.find(row => row.id === id), expected)) return;

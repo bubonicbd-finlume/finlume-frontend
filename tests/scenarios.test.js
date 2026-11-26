@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compareScenario, safeScenarioSummary } from "../src/features/scenarios/calculations.js";
+import { compareScenario, safeScenarioSummary, scenarioPreset, normalizeScenarioEvents, scenarioEventImpact } from "../src/features/scenarios/calculations.js";
 
 test("scenarios leave saved records intact and compare extra payments", () => {
   const transactions = [{ id: "private-id", merchant: "Private Merchant", date: "2026-09-01", amount: 100, type: "income" }];
@@ -34,4 +34,20 @@ test("extra scenario contributions affect cash on monthly dates", () => {
   const result = compareScenario({ ...base, assumptions: { incomePercent: 0, spendingPercent: 0, extraDebt: 100, extraGoal: 50 } });
   assert.equal(result.ending, 850);
   assert.equal(result.minimum, 850);
+});
+
+test("scenario presets provide safe starting assumptions without mutating saved data", () => {
+  const preset = scenarioPreset("job-loss");
+  assert.equal(preset.assumptions.incomePercent, -50);
+  preset.assumptions.incomePercent = 0;
+  assert.equal(scenarioPreset("job-loss").assumptions.incomePercent, -50);
+  assert.equal(scenarioPreset("unknown"), null);
+});
+
+test("scenario events model job loss and one-time shocks", () => {
+  const events = normalizeScenarioEvents([{ id: "x", type: "job-loss", percent: -50 }, { type: "one-time-expense", amount: 1000 }, { type: "bad" }]);
+  const impact = scenarioEventImpact(events, { incomeMonthly: 4000, spendingMonthly: 2000 });
+  assert.equal(events.length, 2);
+  assert.equal(impact.incomeMonthly, 2000);
+  assert.equal(impact.oneTimeExpense, 1000);
 });

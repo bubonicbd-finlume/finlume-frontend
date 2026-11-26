@@ -1,6 +1,8 @@
 import React, { useMemo } from "react";
 import { financialHealthScore, financialHealthTrend } from "../dashboard/health-score.js";
 import { FinancialCoachPanel } from "../dashboard/financial-coach.js";
+import { monthlyInsight as deriveMonthlyInsight } from "../transactions/calculations.js";
+import { convertTransactionsForReporting } from "../../platform/currency.js";
 
 function activeDebtPayment(settings, liabilityEffectivePayment) {
   return (settings.netWorthAccounts || [])
@@ -9,6 +11,7 @@ function activeDebtPayment(settings, liabilityEffectivePayment) {
 }
 
 export function FinancialReviewPanels({ transactions, settings, Card, Sparkles, formatCurrency, computeMonthlyInsight, liabilityEffectivePayment, onGoTo, onSaveSettings, today }) {
+  const reporting = useMemo(() => convertTransactionsForReporting(transactions, settings.currency || "INR", settings.fxRates?.INR_NZD, (typeof today === "function" ? today() : typeof today === "string" ? today : new Date().toISOString().slice(0, 10))), [transactions, settings.currency, settings.fxRates, today]);
   const healthInputs = useMemo(() => ({
     liquidAssets: (settings.netWorthAccounts || []).length > 0
       ? settings.netWorthAccounts.filter(account => account.type === "asset" && account.category === "Cash & Bank")
@@ -17,17 +20,20 @@ export function FinancialReviewPanels({ transactions, settings, Card, Sparkles, 
     monthlyDebt: activeDebtPayment(settings, liabilityEffectivePayment),
     goals: settings.goals || []
   }), [settings.netWorthAccounts, settings.goals, liabilityEffectivePayment]);
-  const monthlyInsight = useMemo(() => computeMonthlyInsight(transactions), [transactions, computeMonthlyInsight]);
+  const monthlyInsight = useMemo(() => reporting.unavailable ? null : typeof computeMonthlyInsight === "function"
+    ? computeMonthlyInsight(reporting.transactions, settings)
+    : deriveMonthlyInsight(reporting.transactions, today), [reporting, computeMonthlyInsight, settings]);
   const health = useMemo(() => financialHealthScore({
     monthlyIncome: monthlyInsight?.cur?.income,
     monthlySpending: monthlyInsight?.cur?.spending,
     ...healthInputs
   }), [monthlyInsight, healthInputs]);
-  const healthTrend = useMemo(() => financialHealthTrend({ transactions, ...healthInputs }), [transactions, healthInputs]);
+  const healthTrend = useMemo(() => reporting.unavailable ? [] : financialHealthTrend({ transactions: reporting.transactions, ...healthInputs }), [reporting, healthInputs]);
   const healthDelta = healthTrend.length > 1 ? healthTrend.at(-1).score - healthTrend.at(-2).score : null;
   return React.createElement(React.Fragment, null,
     React.createElement(Card, { className: "p-5" },
       React.createElement("h3", { className: "text-[14px] font-semibold text-slate-700" }, "Financial health"),
+      reporting.unavailable && React.createElement("p", { role: "status", className: "text-[12px] text-amber-800 mt-2" }, "Transaction-based health indicators are unavailable until a current dated INR↔NZD rate is saved in Settings."),
       health.score === null
         ? React.createElement("p", { className: "text-[12px] text-slate-500 mt-2" }, health.message)
         : React.createElement(React.Fragment, null,
@@ -41,6 +47,6 @@ export function FinancialReviewPanels({ transactions, settings, Card, Sparkles, 
             React.createElement("p", { className: "text-[11px] text-slate-500 mt-1" }, factor.detail))))
         )
     ),
-    React.createElement(FinancialCoachPanel, { transactions, settings, onGoTo, onSaveSettings, Card, formatCurrency, today })
+    React.createElement(FinancialCoachPanel, { transactions: reporting.unavailable ? [] : reporting.transactions, settings, onGoTo, onSaveSettings, Card, formatCurrency, today })
   );
 }
